@@ -1,0 +1,44 @@
+{
+  "name": "pubcam-nextjs",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A modern Next.js web application for discovering and watching live public camera streams from around the world",
+  "author": "PubCam Team",
+  "license": "MIT",
+  "keywords": ["next.js", "react", "typescript", "live-streams", "webcams", "firebase"],
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "lint:fix": "next lint --fix",
+    "type-check": "tsc --noEmit",
+    "format": "prettier --write .",
+    "clean": "rm -rf .next",
+    "setup": "npm install && cp .env.local.example .env.local && echo 'Setup complete! Edit .env.local with your Firebase config.'"
+  },
+  "dependencies": {
+    "@heroicons/react": "^2.0.18",
+    "firebase": "^10.7.1",
+    "next": "15.0.0",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0"
+  },
+  "devDependencies": {
+    "@eslint/eslintrc": "^3.1.0",
+    "@types/node": "^20.10.0",
+    "@types/react": "^18.2.45",
+    "@types/react-dom": "^18.2.18",
+    "autoprefixer": "^10.4.16",
+    "eslint": "^8.55.0",
+    "eslint-config-next": "15.0.0",
+    "postcss": "^8.4.32",
+    "prettier": "^3.1.0",
+    "tailwindcss": "^3.3.6",
+    "typescript": "^5.3.3"
+  },
+  "engines": {
+    "node": ">=18.0.0",
+    "npm": ">=8.0.0"
+  }
+}
