@@ -6,14 +6,17 @@ import {
   MapIcon,
   EnvelopeIcon,
   HomeIcon,
-  StarIcon
+  StarIcon,
+  BuildingOfficeIcon,
+  MapPinIcon,
+  MagnifyingGlassIcon
 } from '@heroicons/react/24/outline'
 
 const navigation = [
-  { name: 'Explore', href: '/explore', icon: MapIcon },
-  { name: 'Events', href: '/events', icon: EnvelopeIcon },
   { name: 'Home', href: '/', icon: HomeIcon },
-  { name: 'Favorites', href: '/favorites', icon: StarIcon },
+  { name: 'Explore', href: '/explore', icon: MagnifyingGlassIcon },
+  { name: 'Venues', href: '/venues', icon: BuildingOfficeIcon },
+  { name: 'Events', href: '/events', icon: EnvelopeIcon },
 ]
 
 export default function BottomNavigation() {

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { 
   CalendarIcon, 
@@ -26,100 +26,37 @@ interface Event {
   isFeatured: boolean
 }
 
-const mockEvents: Event[] = [
-  {
-    id: '1',
-    title: 'New Year\'s Eve Celebration - Times Square',
-    description: 'Join millions watching the iconic ball drop in Times Square. Multiple camera angles available.',
-    location: 'New York, NY',
-    date: '2024-12-31',
-    time: '20:00',
-    category: 'Celebration',
-    streamCount: 25,
-    attendees: 150000,
-    thumbnail: '/api/placeholder/400/250',
-    isLive: false,
-    isFeatured: true
-  },
-  {
-    id: '2',
-    title: 'Cherry Blossom Festival',
-    description: 'Experience the beautiful cherry blossoms in full bloom around the Tidal Basin.',
-    location: 'Washington, DC',
-    date: '2024-04-15',
-    time: '08:00',
-    category: 'Nature',
-    streamCount: 12,
-    attendees: 85000,
-    thumbnail: '/api/placeholder/400/250',
-    isLive: false,
-    isFeatured: true
-  },
-  {
-    id: '3',
-    title: 'Live: Golden Gate Bridge Morning',
-    description: 'Watch the sunrise over the iconic Golden Gate Bridge with live traffic updates.',
-    location: 'San Francisco, CA',
-    date: '2024-01-15',
-    time: '06:30',
-    category: 'Landmarks',
-    streamCount: 8,
-    attendees: 45000,
-    thumbnail: '/api/placeholder/400/250',
-    isLive: true,
-    isFeatured: false
-  },
-  {
-    id: '4',
-    title: 'Marathon Coverage - Boston',
-    description: 'Complete coverage of the Boston Marathon with cameras at key points along the route.',
-    location: 'Boston, MA',
-    date: '2024-04-21',
-    time: '09:00',
-    category: 'Sports',
-    streamCount: 18,
-    attendees: 125000,
-    thumbnail: '/api/placeholder/400/250',
-    isLive: false,
-    isFeatured: true
-  },
-  {
-    id: '5',
-    title: 'Northern Lights Watch',
-    description: 'Live aurora borealis viewing from multiple locations in Alaska.',
-    location: 'Fairbanks, AK',
-    date: '2024-02-14',
-    time: '22:00',
-    category: 'Nature',
-    streamCount: 6,
-    attendees: 32000,
-    thumbnail: '/api/placeholder/400/250',
-    isLive: false,
-    isFeatured: false
-  },
-  {
-    id: '6',
-    title: 'Street Art Festival',
-    description: 'Live coverage of artists creating murals throughout downtown Miami.',
-    location: 'Miami, FL',
-    date: '2024-03-10',
-    time: '10:00',
-    category: 'Culture',
-    streamCount: 10,
-    attendees: 67000,
-    thumbnail: '/api/placeholder/400/250',
-    isLive: false,
-    isFeatured: false
-  }
-]
+
 
 const categories = ['All', 'Celebration', 'Nature', 'Sports', 'Culture', 'Landmarks']
 
 export default function EventsPage() {
-  const [events] = useState<Event[]>(mockEvents)
+  const [events, setEvents] = useState<Event[]>([])
+  const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('All')
   const [showFilters, setShowFilters] = useState(false)
+
+  // Fetch events from Firebase API
+  useEffect(() => {
+    async function fetchEvents() {
+      try {
+        const response = await fetch('/api/events')
+        if (response.ok) {
+          const data = await response.json()
+          setEvents(data.events || [])
+        }
+      } catch (error) {
+        console.error('Error fetching events:', error)
+        // Set empty array on error instead of keeping mock events
+        setEvents([])
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchEvents()
+  }, [])
 
   const filteredEvents = events.filter(event => {
     const matchesSearch = event.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -154,17 +91,18 @@ export default function EventsPage() {
   }
 
   return (
-    <div className="space-y-8">
-      {/* Header */}
-      <div>
-        <h1 className="text-3xl font-bold text-gray-900 mb-2">Live Events</h1>
-        <p className="text-lg text-gray-600">
-          Discover and watch live events from around the world
-        </p>
-      </div>
+    <div className="min-h-screen bg-black text-white">
+      <div className="max-w-7xl mx-auto px-4 py-8 space-y-8">
+        {/* Header */}
+        <div>
+          <h1 className="text-3xl font-bold text-white mb-2">Live Events</h1>
+          <p className="text-lg text-gray-300">
+            Discover and watch live events from around the world
+          </p>
+        </div>
 
-      {/* Search and Filters */}
-      <div className="bg-white rounded-lg border border-gray-200 p-6">
+        {/* Search and Filters */}
+        <div className="bg-gray-900 rounded-lg border border-gray-700 p-6">
         <div className="flex flex-col sm:flex-row gap-4">
           {/* Search */}
           <div className="flex-1">
@@ -176,7 +114,7 @@ export default function EventsPage() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="block w-full pl-10 pr-3 py-3 border border-gray-300 rounded-lg leading-5 bg-white placeholder-gray-500 focus:outline-none focus:placeholder-gray-400 focus:ring-1 focus:ring-purple-500 focus:border-purple-500"
+                className="block w-full pl-10 pr-3 py-3 border border-gray-600 rounded-lg leading-5 bg-gray-800 text-white placeholder-gray-400 focus:outline-none focus:placeholder-gray-300 focus:ring-1 focus:ring-purple-500 focus:border-purple-500"
                 placeholder="Search events, locations, or descriptions..."
               />
             </div>
@@ -188,7 +126,7 @@ export default function EventsPage() {
             <select
               value={selectedCategory}
               onChange={(e) => setSelectedCategory(e.target.value)}
-              className="border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-1 focus:ring-purple-500 focus:border-purple-500"
+              className="border border-gray-600 rounded-lg px-4 py-3 bg-gray-800 text-white focus:outline-none focus:ring-1 focus:ring-purple-500 focus:border-purple-500"
             >
               {categories.map((category) => (
                 <option key={category} value={category}>
@@ -200,10 +138,18 @@ export default function EventsPage() {
         </div>
       </div>
 
+      {/* Loading State */}
+      {loading && (
+        <div className="flex justify-center items-center py-12">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-purple-500"></div>
+          <span className="ml-3 text-gray-300">Loading events from Firebase...</span>
+        </div>
+      )}
+
       {/* Featured Events */}
-      {featuredEvents.length > 0 && (
+      {!loading && featuredEvents.length > 0 && (
         <section>
-          <h2 className="text-2xl font-bold text-gray-900 mb-6">Featured Events</h2>
+          <h2 className="text-2xl font-bold text-white mb-6">Featured Events</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {featuredEvents.map((event) => (
               <EventCard key={event.id} event={event} />
@@ -213,17 +159,16 @@ export default function EventsPage() {
       )}
 
       {/* All Events */}
-      <section>
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="text-2xl font-bold text-gray-900">
-            {selectedCategory === 'All' ? 'All Events' : `${selectedCategory} Events`}
-          </h2>
-          <div className="text-sm text-gray-500">
-            {filteredEvents.length} events found
-          </div>
-        </div>
-
-        {regularEvents.length > 0 ? (
+      {!loading && (
+        <section>
+          <div className="flex items-center justify-between mb-6">
+            <h2 className="text-2xl font-bold text-white">
+              {selectedCategory === 'All' ? 'All Events' : `${selectedCategory} Events`}
+            </h2>
+            <div className="text-sm text-gray-400">
+              {filteredEvents.length} events found
+            </div>
+          </div>        {regularEvents.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {regularEvents.map((event) => (
               <EventCard key={event.id} event={event} />
@@ -232,21 +177,23 @@ export default function EventsPage() {
         ) : (
           <div className="text-center py-12">
             <CalendarIcon className="mx-auto h-12 w-12 text-gray-400" />
-            <h3 className="mt-2 text-sm font-medium text-gray-900">No events found</h3>
-            <p className="mt-1 text-sm text-gray-500">
+            <h3 className="mt-2 text-sm font-medium text-white">No events found</h3>
+            <p className="mt-1 text-sm text-gray-400">
               Try adjusting your search or filter criteria.
             </p>
           </div>
         )}
-      </section>
+        </section>
+      )}
+      </div>
     </div>
   )
 }
 
 function EventCard({ event }: { event: Event }) {
   return (
-    <Link href={`/events/${event.id}`} className="group">
-      <div className="bg-white rounded-lg shadow-md overflow-hidden hover:shadow-lg transition-shadow">
+    <Link href={`/event/${encodeURIComponent(event.id)}`} className="group">
+      <div className="bg-gray-900 rounded-lg shadow-md overflow-hidden hover:shadow-lg transition-shadow border border-gray-700">
         <div className="relative aspect-video bg-gray-200">
           {/* Event thumbnail placeholder */}
           <div className="w-full h-full bg-gradient-to-br from-purple-300 to-pink-400 flex items-center justify-center">
@@ -283,15 +230,15 @@ function EventCard({ event }: { event: Event }) {
             </span>
           </div>
           
-          <h3 className="font-semibold text-gray-900 group-hover:text-purple-600 transition-colors mb-2">
+          <h3 className="font-semibold text-white group-hover:text-purple-400 transition-colors mb-2">
             {event.title}
           </h3>
           
-          <p className="text-sm text-gray-600 mb-3 line-clamp-2">
+          <p className="text-sm text-gray-300 mb-3 line-clamp-2">
             {event.description}
           </p>
           
-          <div className="space-y-2 text-sm text-gray-500">
+          <div className="space-y-2 text-sm text-gray-400">
             <div className="flex items-center">
               <MapPinIcon className="h-4 w-4 mr-2" />
               {event.location}
@@ -308,11 +255,11 @@ function EventCard({ event }: { event: Event }) {
             </div>
           </div>
           
-          <div className="mt-4 pt-3 border-t border-gray-200 flex items-center justify-between">
-            <div className="text-sm text-gray-500">
+          <div className="mt-4 pt-3 border-t border-gray-700 flex items-center justify-between">
+            <div className="text-sm text-gray-400">
               {formatAttendees(event.attendees)} interested
             </div>
-            <div className="text-sm font-semibold text-purple-600">
+            <div className="text-sm font-semibold text-purple-400">
               {event.isLive ? 'Watch Now' : 'View Details'}
             </div>
           </div>

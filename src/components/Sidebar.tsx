@@ -9,17 +9,19 @@ import {
   FireIcon,
   MapPinIcon,
   ClockIcon,
+  BuildingOfficeIcon,
 } from '@heroicons/react/24/outline'
 
 const navigation = [
   { name: 'Home', href: '/', icon: HomeIcon },
   { name: 'Explore', href: '/explore', icon: MagnifyingGlassIcon },
+  { name: 'Venues', href: '/venues', icon: BuildingOfficeIcon },
   { name: 'Events', href: '/events', icon: CalendarIcon },
 ]
 
 const categories = [
   { name: 'Trending', href: '/explore?category=trending', icon: FireIcon },
-  { name: 'City Cams', href: '/explore?category=cities', icon: MapPinIcon },
+  { name: 'City Cams', href: '/explore?category=cities', icon: BuildingOfficeIcon },
   { name: 'Recent', href: '/explore?category=recent', icon: ClockIcon },
 ]
 

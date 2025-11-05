@@ -1,322 +1,397 @@
 'use client'
-
-import { useState } from 'react'
-import Link from 'next/link'
+import { useState, useEffect } from 'react'
 import { useParams } from 'next/navigation'
-import { 
-  StarIcon,
-  MapPinIcon,
-  PhoneIcon,
-  ClockIcon,
-  CameraIcon,
-  HeartIcon,
-  ShareIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon
-} from '@heroicons/react/24/outline'
-import { StarIcon as StarIconSolid, HeartIcon as HeartIconSolid } from '@heroicons/react/24/solid'
+import Link from 'next/link'
+import { useAuth } from '@/lib/auth'
+import { HeartIcon } from '@heroicons/react/24/outline'
+import { HeartIcon as HeartSolidIcon } from '@heroicons/react/24/solid'
+import { doc, updateDoc, arrayUnion, arrayRemove } from 'firebase/firestore'
+import { db } from '@/lib/firebase'
+import LiveFeedsCarousel from '@/components/LiveFeedsCarousel'
+import { useOnboarding } from '@/contexts/OnboardingContext'
 
-// Mock venue data - In a real app, this would come from your database
-const venueData = {
-  1: {
-    id: 1,
-    name: 'Novotel Wollongong Northbeach',
-    type: 'Hotel',
-    rating: 4.5,
-    reviewCount: 342,
-    description: 'Stunning beachfront hotel with panoramic ocean views. Modern amenities, excellent dining, and direct beach access make this the perfect getaway destination.',
-    address: '2-14 Cliff Rd, North Wollongong NSW 2500',
-    phone: '(02) 4224 3111',
-    website: 'https://novotel.com',
-    hours: {
-      'Monday': '24 hours',
-      'Tuesday': '24 hours',
-      'Wednesday': '24 hours',
-      'Thursday': '24 hours',
-      'Friday': '24 hours',
-      'Saturday': '24 hours',
-      'Sunday': '24 hours'
-    },
-    coordinates: { lat: -34.4140, lng: 150.8970 },
-    photos: [
-      '/api/placeholder/600/400?text=Hotel+Exterior',
-      '/api/placeholder/600/400?text=Ocean+View+Room',
-      '/api/placeholder/600/400?text=Restaurant',
-      '/api/placeholder/600/400?text=Pool+Area',
-      '/api/placeholder/600/400?text=Beach+Access'
-    ],
-    amenities: ['WiFi', 'Pool', 'Restaurant', 'Bar', 'Gym', 'Spa', 'Beach Access', 'Parking'],
-    reviews: [
-      { id: 1, author: 'Sarah M.', rating: 5, date: '2024-03-15', comment: 'Amazing ocean views and excellent service. The breakfast was outstanding!' },
-      { id: 2, author: 'James L.', rating: 4, date: '2024-03-10', comment: 'Great location right on the beach. Rooms were clean and comfortable.' },
-      { id: 3, author: 'Emma K.', rating: 5, date: '2024-03-05', comment: 'Perfect for a weekend getaway. Staff were incredibly helpful and friendly.' }
-    ]
-  },
-  2: {
-    id: 2,
-    name: 'Diggies Beach Cafe',
-    type: 'Restaurant',
-    rating: 4.2,
-    reviewCount: 1250,
-    description: 'Iconic beachfront cafe serving fresh seafood, gourmet burgers, and specialty coffee with unbeatable ocean views.',
-    address: 'North Beach, Wollongong NSW 2500',
-    phone: '(02) 4226 2688',
-    website: 'https://diggies.com.au',
-    hours: {
-      'Monday': '7:00 AM - 10:00 PM',
-      'Tuesday': '7:00 AM - 10:00 PM',
-      'Wednesday': '7:00 AM - 10:00 PM',
-      'Thursday': '7:00 AM - 10:00 PM',
-      'Friday': '7:00 AM - 11:00 PM',
-      'Saturday': '7:00 AM - 11:00 PM',
-      'Sunday': '7:00 AM - 10:00 PM'
-    },
-    coordinates: { lat: -34.4158, lng: 150.9058 },
-    photos: [
-      '/api/placeholder/600/400?text=Cafe+Exterior',
-      '/api/placeholder/600/400?text=Ocean+View+Dining',
-      '/api/placeholder/600/400?text=Fresh+Seafood',
-      '/api/placeholder/600/400?text=Coffee+Bar',
-      '/api/placeholder/600/400?text=Sunset+Deck'
-    ],
-    amenities: ['Outdoor Seating', 'Ocean View', 'WiFi', 'Takeaway', 'Kids Menu', 'Wheelchair Access'],
-    reviews: [
-      { id: 1, author: 'Mike D.', rating: 4, date: '2024-03-18', comment: 'Great fish and chips with a view! Service was quick and friendly.' },
-      { id: 2, author: 'Lisa R.', rating: 5, date: '2024-03-12', comment: 'Perfect spot for brunch. The avocado toast was incredible!' },
-      { id: 3, author: 'Tom B.', rating: 4, date: '2024-03-08', comment: 'Busy but worth the wait. Amazing location right on the beach.' }
-    ]
-  }
+interface Venue {
+  id: string
+  name: string
+  description: string
+  address: string
+  contact: string
+  email: string
+  hours: string
+  img: string
+  bookTable: string
+  type: string
+  rating: number
+  tags: string[]
+  priceRange: string
+  features: string[]
 }
 
-export default function VenuePage() {
+export default function VenueProfile() {
   const params = useParams()
-  const venueId = params.id as string
-  const venue = venueData[parseInt(venueId) as keyof typeof venueData]
-  
-  const [currentPhotoIndex, setCurrentPhotoIndex] = useState(0)
-  const [isFavorite, setIsFavorite] = useState(false)
-  const [showAllReviews, setShowAllReviews] = useState(false)
+  const { user, updateUserFavorites } = useAuth()
+  const { setCurrentPage } = useOnboarding()
+  const [venue, setVenue] = useState<Venue | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [favoritingId, setFavoritingId] = useState<string | null>(null)
 
-  if (!venue) {
+  useEffect(() => {
+    setCurrentPage('venue')
+  }, [setCurrentPage])
+
+  useEffect(() => {
+    const fetchVenue = async () => {
+      try {
+        const response = await fetch('/api/venues')
+        if (!response.ok) throw new Error('Failed to fetch venues')
+        
+        const venues = await response.json()
+        const decodedId = decodeURIComponent(params.id as string)
+        
+        const foundVenue = venues.find((v: Venue) => 
+          v.id === params.id || 
+          v.id === decodedId ||
+          v.name === decodedId ||
+          v.name === params.id ||
+          encodeURIComponent(v.name) === params.id ||
+          v.name.toLowerCase() === decodedId.toLowerCase() ||
+          v.name.replace(/\s+/g, '-') === decodedId ||
+          v.name.replace(/\s+/g, '-').toLowerCase() === decodedId.toLowerCase() ||
+          v.name.trim() === decodedId.trim() ||
+          v.name.toLowerCase().trim() === decodedId.toLowerCase().trim()
+        )
+        
+        if (!foundVenue) {
+          throw new Error('Venue not found')
+        }
+        
+        setVenue(foundVenue)
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Unknown error')
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    if (params.id) {
+      fetchVenue()
+    }
+  }, [params.id])
+
+  const toggleFavorite = async (venueId: string) => {
+    if (!user || !db) {
+      // Could redirect to login or show a message
+      return
+    }
+    
+    setFavoritingId(venueId)
+    try {
+      const isFavorite = user.favorites?.includes(venueId)
+      const currentFavorites = user.favorites || []
+      let newFavorites: string[]
+      
+      if (isFavorite) {
+        // Remove from favorites
+        await updateDoc(doc(db, 'users', user.id), {
+          favorites: arrayRemove(venueId)
+        })
+        newFavorites = currentFavorites.filter(id => id !== venueId)
+      } else {
+        // Add to favorites
+        await updateDoc(doc(db, 'users', user.id), {
+          favorites: arrayUnion(venueId)
+        })
+        newFavorites = [...currentFavorites, venueId]
+      }
+      
+      // Update user context in real-time
+      updateUserFavorites(newFavorites)
+    } catch (error) {
+      console.error('Error toggling favorite:', error)
+    } finally {
+      setFavoritingId(null)
+    }
+  }
+
+  const isFavorite = (venueId: string) => {
+    return user?.favorites?.includes(venueId) || false
+  }
+
+  if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 dark:bg-gray-900 flex items-center justify-center">
+      <div className="min-h-screen bg-black flex items-center justify-center">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-white"></div>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-screen bg-black flex items-center justify-center">
         <div className="text-center">
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-4">Venue Not Found</h1>
-          <Link href="/explore" className="text-purple-600 hover:text-purple-700">
-            ← Back to Explore
+          <h1 className="text-2xl font-bold text-white mb-4">Venue Not Found</h1>
+          <p className="text-gray-400 mb-6">{error}</p>
+          <Link 
+            href="/venues" 
+            className="bg-white text-black px-6 py-3 rounded-lg hover:bg-gray-200 transition-colors"
+          >
+            Browse All Venues
           </Link>
         </div>
       </div>
     )
   }
 
-  const nextPhoto = () => {
-    setCurrentPhotoIndex((prev) => (prev + 1) % venue.photos.length)
+  const renderStars = (rating: number) => {
+    return Array.from({ length: 5 }, (_, i) => (
+      <span key={i} className={`text-xl ${i < rating ? 'text-yellow-400' : 'text-gray-300'}`}>
+        ★
+      </span>
+    ))
   }
 
-  const prevPhoto = () => {
-    setCurrentPhotoIndex((prev) => (prev - 1 + venue.photos.length) % venue.photos.length)
-  }
+  if (!venue) return null
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
-      {/* Header */}
-      <div className="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
-        <div className="max-w-7xl mx-auto px-4 py-4">
-          <Link href="/explore" className="inline-flex items-center text-purple-600 hover:text-purple-700 mb-4">
-            <ChevronLeftIcon className="h-5 w-5 mr-1" />
-            Back to Explore
-          </Link>
-        </div>
-      </div>
-
-      {/* Photo Gallery */}
-      <div className="relative h-96 bg-gray-300">
-        <img 
-          src={venue.photos[currentPhotoIndex]} 
-          alt={venue.name}
-          className="w-full h-full object-cover"
-        />
+    <div className="min-h-screen bg-black">
+      {/* Hero Section */}
+      <div className="relative h-96 bg-gray-900">
+        {venue.img && venue.img.trim() !== '' ? (
+          <img 
+            src={
+              venue.img.startsWith('data:') 
+                ? venue.img 
+                : `/api/proxy-image?url=${encodeURIComponent(venue.img)}`
+            }
+            alt={venue.name}
+            className="w-full h-full object-cover"
+          />
+        ) : (
+          <div className="w-full h-full bg-gradient-to-r from-blue-600 to-purple-600 flex items-center justify-center">
+            <div className="text-white text-9xl opacity-60">
+              {venue.type === 'Hotel' ? '🏨' :
+               venue.type === 'Bar' ? '🍺' :
+               venue.type === 'Restaurant' ? '🍽️' :
+               venue.type === 'Cafe' ? '☕' :
+               venue.type === 'Service Station' ? '⛽' :
+               venue.type === 'Club' ? '🎵' : '🏢'}
+            </div>
+          </div>
+        )}
         
-        {/* Photo Navigation */}
-        <button 
-          onClick={prevPhoto}
-          className="absolute left-4 top-1/2 transform -translate-y-1/2 bg-black bg-opacity-50 text-white p-2 rounded-full hover:bg-opacity-75"
-        >
-          <ChevronLeftIcon className="h-6 w-6" />
-        </button>
-        <button 
-          onClick={nextPhoto}
-          className="absolute right-4 top-1/2 transform -translate-y-1/2 bg-black bg-opacity-50 text-white p-2 rounded-full hover:bg-opacity-75"
-        >
-          <ChevronRightIcon className="h-6 w-6" />
-        </button>
-
-        {/* Photo Counter */}
-        <div className="absolute bottom-4 left-1/2 transform -translate-x-1/2 bg-black bg-opacity-50 text-white px-3 py-1 rounded-full text-sm">
-          {currentPhotoIndex + 1} / {venue.photos.length}
-        </div>
-
-        {/* Action Buttons */}
-        <div className="absolute top-4 right-4 flex space-x-2">
-          <button 
-            onClick={() => setIsFavorite(!isFavorite)}
-            className="bg-white dark:bg-gray-800 p-2 rounded-full shadow-lg hover:shadow-xl transition-shadow"
-          >
-            {isFavorite ? (
-              <HeartIconSolid className="h-6 w-6 text-red-500" />
-            ) : (
-              <HeartIcon className="h-6 w-6 text-gray-600 dark:text-gray-300" />
-            )}
-          </button>
-          <button className="bg-white dark:bg-gray-800 p-2 rounded-full shadow-lg hover:shadow-xl transition-shadow">
-            <ShareIcon className="h-6 w-6 text-gray-600 dark:text-gray-300" />
-          </button>
+        {/* Overlay */}
+        <div className="absolute inset-0 bg-black bg-opacity-60">
+          <div className="container mx-auto px-4 h-full flex flex-col justify-end pb-8">
+            <div className="text-white">
+              <Link href="/explore" className="text-white/80 hover:text-white mb-4 inline-block">
+                ← Back to Explore
+              </Link>
+              <div className="flex items-start justify-between mb-2">
+                <h1 className="text-4xl md:text-6xl font-bold">{venue.name}</h1>
+                {/* Favorite Button */}
+                {user && (
+                  <button
+                    onClick={() => toggleFavorite(venue.id)}
+                    disabled={favoritingId === venue.id}
+                    data-onboarding="favorites-heart"
+                    className="ml-4 p-3 bg-black/30 hover:bg-black/50 rounded-full transition-colors disabled:opacity-50"
+                    title={isFavorite(venue.id) ? 'Remove from favorites' : 'Add to favorites'}
+                  >
+                    {favoritingId === venue.id ? (
+                      <div className="w-6 h-6 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                    ) : isFavorite(venue.id) ? (
+                      <HeartSolidIcon className="h-6 w-6 text-red-500" />
+                    ) : (
+                      <HeartIcon className="h-6 w-6 text-white" />
+                    )}
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center space-x-4 mb-2">
+                <div className="flex items-center">
+                  {renderStars(venue.rating)}
+                  <span className="ml-2 text-lg">({venue.rating}/5)</span>
+                </div>
+                <span className="text-lg">{venue.priceRange}</span>
+                <span className="bg-white/20 px-3 py-1 rounded-full text-sm">
+                  {venue.type}
+                </span>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* Venue Details */}
-      <div className="max-w-7xl mx-auto px-4 py-8">
+      {/* Content */}
+      <div className="container mx-auto px-4 py-8">
+        {/* Live Feeds Carousel - Full Width */}
+        <div data-onboarding="camera-toggle">
+          <LiveFeedsCarousel venueName={venue.name} venueId={venue.id} />
+        </div>
+        
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           
           {/* Main Content */}
-          <div className="lg:col-span-2">
-            {/* Venue Header */}
-            <div className="bg-white dark:bg-gray-800 rounded-xl p-6 mb-6 shadow-sm">
-              <div className="flex items-start justify-between mb-4">
-                <div>
-                  <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">{venue.name}</h1>
-                  <p className="text-lg text-purple-600 mb-2">{venue.type}</p>
-                  <div className="flex items-center">
-                    <div className="flex items-center">
-                      {[...Array(5)].map((_, i) => (
-                        <StarIconSolid 
-                          key={i} 
-                          className={`h-5 w-5 ${i < Math.floor(venue.rating) ? 'text-yellow-400' : 'text-gray-300'}`} 
-                        />
-                      ))}
-                    </div>
-                    <span className="ml-2 text-lg font-semibold text-gray-900 dark:text-white">{venue.rating}</span>
-                    <span className="ml-2 text-gray-600 dark:text-gray-400">({venue.reviewCount} reviews)</span>
-                  </div>
+          <div className="lg:col-span-2 space-y-6">
+            
+            {/* Tags */}
+            {venue.tags.length > 0 && (
+              <div>
+                <h2 className="text-2xl font-bold mb-4 text-white">What to Expect</h2>
+                <div className="flex flex-wrap gap-2">
+                  {venue.tags.map((tag, index) => (
+                    <span key={index} className="bg-gray-800 text-gray-200 px-3 py-1 rounded-full text-sm">
+                      {tag}
+                    </span>
+                  ))}
                 </div>
               </div>
-              
-              <p className="text-gray-700 dark:text-gray-300 text-lg leading-relaxed">{venue.description}</p>
-            </div>
+            )}
 
-            {/* Contact & Hours */}
-            <div className="bg-white dark:bg-gray-800 rounded-xl p-6 mb-6 shadow-sm">
-              <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-4">Contact & Hours</h2>
-              
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div>
-                  <div className="flex items-center mb-3">
-                    <MapPinIcon className="h-5 w-5 text-gray-500 mr-3" />
-                    <span className="text-gray-700 dark:text-gray-300">{venue.address}</span>
-                  </div>
-                  <div className="flex items-center mb-3">
-                    <PhoneIcon className="h-5 w-5 text-gray-500 mr-3" />
-                    <a href={`tel:${venue.phone}`} className="text-purple-600 hover:text-purple-700">{venue.phone}</a>
-                  </div>
-                  {venue.website && (
-                    <div className="flex items-center">
-                      <CameraIcon className="h-5 w-5 text-gray-500 mr-3" />
-                      <a href={venue.website} target="_blank" rel="noopener noreferrer" className="text-purple-600 hover:text-purple-700">
-                        Visit Website
-                      </a>
-                    </div>
-                  )}
-                </div>
-                
-                <div>
-                  <h3 className="font-semibold text-gray-900 dark:text-white mb-2">Opening Hours</h3>
-                  {Object.entries(venue.hours).map(([day, hours]) => (
-                    <div key={day} className="flex justify-between py-1">
-                      <span className="text-gray-700 dark:text-gray-300">{day}</span>
-                      <span className="text-gray-600 dark:text-gray-400">{hours}</span>
+            {/* Description */}
+            {venue.description && (
+              <div>
+                <h2 className="text-2xl font-bold mb-4 text-white">About</h2>
+                <p className="text-gray-300 leading-relaxed">
+                  {venue.description}
+                </p>
+              </div>
+            )}
+
+            {/* Features */}
+            {venue.features.length > 0 && (
+              <div>
+                <h2 className="text-2xl font-bold mb-4 text-white">Features & Amenities</h2>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                  {venue.features.map((feature, index) => (
+                    <div key={index} className="flex items-center space-x-2">
+                      <span className="text-green-400">✓</span>
+                      <span className="text-gray-300">{feature}</span>
                     </div>
                   ))}
                 </div>
               </div>
-            </div>
+            )}
 
-            {/* Amenities */}
-            <div className="bg-white dark:bg-gray-800 rounded-xl p-6 mb-6 shadow-sm">
-              <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-4">Amenities</h2>
-              <div className="flex flex-wrap gap-2">
-                {venue.amenities.map((amenity, index) => (
-                  <span 
-                    key={index}
-                    className="bg-purple-100 dark:bg-purple-900 text-purple-800 dark:text-purple-200 px-3 py-1 rounded-full text-sm"
-                  >
-                    {amenity}
-                  </span>
-                ))}
+            {/* Hours */}
+            {venue.hours && (
+              <div>
+                <h2 className="text-2xl font-bold mb-4 text-white">Hours</h2>
+                <p className="text-gray-300">{venue.hours}</p>
               </div>
-            </div>
-
-            {/* Reviews */}
-            <div className="bg-white dark:bg-gray-800 rounded-xl p-6 shadow-sm">
-              <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-4">Reviews</h2>
-              
-              <div className="space-y-4">
-                {(showAllReviews ? venue.reviews : venue.reviews.slice(0, 2)).map((review) => (
-                  <div key={review.id} className="border-b border-gray-200 dark:border-gray-700 pb-4 last:border-b-0">
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="flex items-center">
-                        <span className="font-semibold text-gray-900 dark:text-white">{review.author}</span>
-                        <div className="flex items-center ml-3">
-                          {[...Array(5)].map((_, i) => (
-                            <StarIconSolid 
-                              key={i} 
-                              className={`h-4 w-4 ${i < review.rating ? 'text-yellow-400' : 'text-gray-300'}`} 
-                            />
-                          ))}
-                        </div>
-                      </div>
-                      <span className="text-gray-500 text-sm">{review.date}</span>
-                    </div>
-                    <p className="text-gray-700 dark:text-gray-300">{review.comment}</p>
-                  </div>
-                ))}
-              </div>
-
-              {venue.reviews.length > 2 && (
-                <button 
-                  onClick={() => setShowAllReviews(!showAllReviews)}
-                  className="mt-4 text-purple-600 hover:text-purple-700 font-medium"
-                >
-                  {showAllReviews ? 'Show Less' : `Show All ${venue.reviews.length} Reviews`}
-                </button>
-              )}
-            </div>
+            )}
           </div>
 
           {/* Sidebar */}
-          <div className="lg:col-span-1">
+          <div className="space-y-6">
+            
+            {/* Contact Info */}
+            <div className="bg-gray-900 rounded-lg shadow-lg p-6 border border-gray-800">
+              <h3 className="text-xl font-bold mb-4 text-white">Contact Information</h3>
+              
+              {venue.address && (
+                <div className="mb-4">
+                  <div className="flex items-start space-x-3">
+                    <span className="text-gray-400 mt-1">📍</span>
+                    <div>
+                      <p className="font-medium text-white">Address</p>
+                      <p className="text-gray-300">{venue.address}</p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {venue.contact && (
+                <div className="mb-4">
+                  <div className="flex items-start space-x-3">
+                    <span className="text-gray-400 mt-1">📞</span>
+                    <div>
+                      <p className="font-medium text-white">Phone</p>
+                      <a href={`tel:${venue.contact}`} className="text-blue-400 hover:text-blue-300 hover:underline">
+                        {venue.contact}
+                      </a>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {venue.email && (
+                <div className="mb-4">
+                  <div className="flex items-start space-x-3">
+                    <span className="text-gray-400 mt-1">✉️</span>
+                    <div>
+                      <p className="font-medium text-white">Email</p>
+                      <a href={`mailto:${venue.email}`} className="text-blue-400 hover:text-blue-300 hover:underline">
+                        {venue.email}
+                      </a>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {venue.bookTable && (
+                <div className="mb-4">
+                  <div className="flex items-start space-x-3">
+                    <span className="text-gray-400 mt-1">🍽️</span>
+                    <div>
+                      <p className="font-medium text-white">Reservations</p>
+                      <a 
+                        href={venue.bookTable} 
+                        target="_blank" 
+                        rel="noopener noreferrer" 
+                        className="inline-block bg-purple-600 text-white px-4 py-2 rounded-lg hover:bg-purple-700 transition-colors font-medium mt-2"
+                      >
+                        Book a Table
+                      </a>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
             {/* Quick Actions */}
-            <div className="bg-white dark:bg-gray-800 rounded-xl p-6 mb-6 shadow-sm sticky top-4">
-              <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-4">Quick Actions</h3>
+            <div className="bg-gray-900 rounded-lg shadow-lg p-6 border border-gray-800">
+              <h3 className="text-xl font-bold mb-4 text-white">Quick Actions</h3>
               
               <div className="space-y-3">
-                <button className="w-full bg-purple-600 hover:bg-purple-700 text-white py-3 px-4 rounded-lg font-semibold transition-colors">
-                  Book Now
-                </button>
-                <button className="w-full bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-900 dark:text-white py-3 px-4 rounded-lg font-semibold transition-colors">
-                  Get Directions
-                </button>
-                <button className="w-full bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-900 dark:text-white py-3 px-4 rounded-lg font-semibold transition-colors">
-                  Call Venue
+                {venue.address && (
+                  <a
+                    href={`https://maps.google.com/?q=${encodeURIComponent(venue.address)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="block w-full bg-gray-700 text-white text-center py-2 px-4 rounded-lg hover:bg-gray-600 transition-colors border border-gray-600"
+                  >
+                    Get Directions
+                  </a>
+                )}
+                
+                {venue.contact && (
+                  <a
+                    href={`tel:${venue.contact}`}
+                    className="block w-full bg-gray-700 text-white text-center py-2 px-4 rounded-lg hover:bg-gray-600 transition-colors border border-gray-600"
+                  >
+                    Call Now
+                  </a>
+                )}
+                
+                <button className="block w-full bg-gray-700 text-white text-center py-2 px-4 rounded-lg hover:bg-gray-600 transition-colors border border-gray-600">
+                  Share Venue
                 </button>
               </div>
+            </div>
 
-              {/* Map Preview */}
-              <div className="mt-6">
-                <h4 className="font-semibold text-gray-900 dark:text-white mb-2">Location</h4>
-                <div className="h-48 bg-gray-200 dark:bg-gray-700 rounded-lg flex items-center justify-center">
-                  <span className="text-gray-500">Map Preview</span>
+            {/* Rating Summary */}
+            <div className="bg-gray-900 rounded-lg shadow-lg p-6 border border-gray-800">
+              <h3 className="text-xl font-bold mb-4 text-white">Rating</h3>
+              <div className="text-center">
+                <div className="text-3xl font-bold text-yellow-400 mb-2">
+                  {venue.rating}/5
                 </div>
+                <div className="flex justify-center mb-2">
+                  {renderStars(venue.rating)}
+                </div>
+                <p className="text-gray-400 text-sm">Based on user reviews</p>
               </div>
             </div>
           </div>
